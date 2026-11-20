@@ -103,12 +103,13 @@ def train_imitation_learning(
             if max_steps is not None and num_steps >= max_steps:
                 break
             indices = order[start:start + batch_size]
-            # Placeholder until the step is written: no loss.
+            # The batch goes to the device of the policy (CPU, or the GPU after policy.to(device)).
+            device = next(policy.parameters()).device
             optimizer.zero_grad()
             policy.train()
-            logits = policy(observations[indices])
+            logits = policy(observations[indices].to(device))
             policy.eval()
-            loss = nn.functional.cross_entropy(logits, targets[indices])
+            loss = nn.functional.cross_entropy(logits, targets[indices].to(device))
             loss.backward()
             nn.utils.clip_grad_norm_(policy.parameters(), clip_norm)
             optimizer.step()
