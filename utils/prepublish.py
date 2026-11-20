@@ -13,9 +13,8 @@ Courses/.agents/rules/verification-workflow.md):
 1. compile.py   -- prepare source files (solutions still in place)
 2. run_checks   -- every task must PASS (the solved copy grades itself)
 3. cleanup.py   -- strip markers and teacher-only files, fix task-info.yaml
-4. run_checks   -- every task must NOT PASS (FAIL or ERROR are both fine --
-                    the point is that the stripped, student-facing copy
-                    never accidentally grades as correct)
+4. run_checks   -- every stripped, student-facing task must FAIL; an ERROR
+                    means the task crashed before grading could report a failure
 
 Stops after stage 2 if any task doesn't pass there -- there is nothing
 useful to clean up or re-check if the solved copy itself is broken.
@@ -62,7 +61,7 @@ def _run_all_checks(root: Path, timeout: float):
 
 
 def prepublish(start=None, timeout: float = 300.0) -> bool:
-    """Run compile -> check(expect pass) -> cleanup -> check(expect not-pass).
+    """Run compile -> check(expect pass) -> cleanup -> check(expect fail).
 
     Parameters
     ----------
@@ -74,7 +73,7 @@ def prepublish(start=None, timeout: float = 300.0) -> bool:
     Returns
     -------
     bool
-        True if the sequence completed with the expected pass/not-pass
+        True if the sequence completed with the expected pass/fail
         pattern at both check stages, False otherwise.
     """
     root = paths.find_course_root(start)
@@ -97,18 +96,20 @@ def prepublish(start=None, timeout: float = 300.0) -> bool:
     print("\n== Stage 3/4: cleanup.py ==")
     cleanup.cleanup_course(start)
 
-    print("\n== Stage 4/4: run_checks (expect no task to PASS) ==")
+    print("\n== Stage 4/4: run_checks (expect every task to FAIL) ==")
     stripped_rows = _run_all_checks(root, timeout)
-    leaked = [name for name, _, status, _ in stripped_rows if status == "pass"]
-    if leaked:
+    unexpected = [
+        f"{name} [{run_checks.STATUS_LABELS[status]}]"
+        for name, _, status, _ in stripped_rows if status != "fail"
+    ]
+    if unexpected:
         print(
-            "\nFailed: the stripped, student-facing copy still PASSES for: "
-            + ", ".join(leaked)
-            + " -- a placeholder default is leaking the solution."
+            "\nFailed: stripped, student-facing tasks must FAIL: "
+            + ", ".join(unexpected)
         )
         return False
 
-    print("\nAll good: solved copy passes, stripped copy does not.")
+    print("\nAll good: solved copy passes, stripped copy fails.")
     return True
 
 
