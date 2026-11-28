@@ -68,9 +68,16 @@ class ConvNet(nn.Module):
             raise ValueError(f"head must be 'mean' or 'flatten', got {head!r}.")
         self.head = head
         self.num_actions = num_actions
-        ## YOUR CODE HERE
-        ## Initialize the necessary layers
-        # Let the unfinished student scaffold reach the grading checks.
+        self.layer = nn.Conv2d(in_channels, mid_channels, kernel_size=1) # (N, mid_channels, 9, 9)
+        self.central = source.code.networks.core.modules.ResNet([mid_channels], **kwargs)  # (N, mid_channels, 9, 9)
+
+        if head == 'flatten':
+            # (N, mid_channels, 9, 9) -> (N, mid_channels * 9 * 9)
+            self.prob = nn.Linear(mid_channels * view_size * view_size, num_actions)
+        else:
+            self.prob = nn.Linear(mid_channels, num_actions)
+
+        # (N, num_actions)
         if not any(True for _ in self.parameters()):
             self._placeholder = nn.Parameter(torch.zeros(()))
 
@@ -87,8 +94,12 @@ class ConvNet(nn.Module):
         torch.Tensor
             Logits of shape ``(N, num_actions)``.
         """
-        # Placeholder: no preference, so that the notebook runs before the network is written.
-        logits = torch.zeros(signal.shape[0], self.num_actions)
-        ## YOUR CODE HERE
+        signal = self.central(self.layer(signal))
+        if self.head == 'flatten':
+            signal = signal.flatten(start_dim=1)
+        else:
+            signal = signal.mean(dim=(2, 3))
+        logits = self.prob(signal)
+
         ## Code the forward pass of the network
         return logits

@@ -62,6 +62,6 @@ def choose_action(policy, map_view, feature_vector, T=0):
     int
         Index of the chosen action.
     """
-    ## YOUR CODE HERE
-    action = 0
-    return action
+    encoded_observations = encode_observation(map_view[None, ...], feature_vector[None, ...])
+    logits = policy(encoded_observations)[0]
+    return rl.utils.sample_action(logits, T)
