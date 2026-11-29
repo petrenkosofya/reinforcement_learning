@@ -78,12 +78,13 @@ class ConvNet(nn.Module):
         extra = signal[:, 1:].float() if signal.ndim == 4 else None
         board = signal[:, 0].long() if extra is not None else signal.long()
 
-        features = self.embedder(board)
-        features = features.movedim(-1, 1)
+        # (N, H, W, C) -> (N, C, W, H): channels first, rows and columns swapped (see Notes)
+        features = self.embedder(board).permute(0, 3, 2, 1)
         if extra is not None:
-            features = features + self.feature_embedder(extra)
+            features = features + self.feature_embedder(extra).transpose(2, 3)
         features = self.body(features)
-        features = features.movedim(1, -1)
+        # (N, C, W, H) -> (N, H, W, C): the row-major layout of the actions is restored
+        features = features.permute(0, 3, 2, 1)
 
         moves = self.move_head(features)
         moves = moves.flatten(start_dim=1)

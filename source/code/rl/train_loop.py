@@ -174,15 +174,18 @@ def _compute_losses(losses, batch):
         loss_name: signal.sum() * 0
         for loss_name in losses
     }
-    ## YOUR CODE HERE
+    for loss_name in losses:
+        results[loss_name] = losses[loss_name](batch)
     return results
 
 
 def _sum_losses(batch_losses):
     total_loss = None
     for loss_value in batch_losses.values():
-        pass
-        ## YOUR CODE HERE
+        if total_loss is None:
+            total_loss = loss_value.clone()
+        else:
+            total_loss += loss_value
     if total_loss is None:
         return next(iter(batch_losses.values())).sum() * 0
     return total_loss
@@ -214,8 +217,9 @@ def _update_metric_totals(metric_totals, metrics, batch):
     
     
     for metric_name, metric_fn in metrics.items():
-        pass
-        ## YOUR CODE HERE
+        a, b = metric_fn(batch)
+        metric_totals[metric_name]['enumerator'] += a
+        metric_totals[metric_name]['denominator'] += b
 
 
 def _finalize_metric_totals(metric_totals):
@@ -301,22 +305,25 @@ def train_model(
                 for batch_index, batch in enumerate(train_dl):
                     batch = {'data': batch}
                     batch = _move_to_device(batch, device)
-
-                    ## YOUR CODE HERE
                     # Implement one training step:
                     # switch to training mode
+                    model.train()
                     # reset gradients
+                    optimizer.zero_grad()
                     # run the model
+                    batch = model(batch)
                     # compute named losses
+                    loss_values = _compute_losses(losses, batch)
                     # store named losses and their sum
+                    loss_total = _sum_losses(loss_values)
                     # backpropagate through the summed loss
+                    loss_total.backward()
                     # update weights,
+                    optimizer.step()
                     # switch the model to evaluation mode
+                    model.eval()
                     # update metric numerators/denominators.
-                    loss_values = {
-                        loss_name: torch.tensor(0.0)
-                        for loss_name in losses
-                    }
+                    _update_metric_totals(train_metrics, metrics, batch)
 
                     _update_loss_totals(train_losses, loss_values)
                     _update_loss_emas(loss_emas, loss_values)
@@ -341,19 +348,18 @@ def train_model(
                         valid_batch = {'data': valid_batch}
                         valid_batch = _move_to_device(valid_batch, device)
 
-                        ## YOUR CODE HERE
                         # Implement one validation step:
                         # switch the model to evaluation mode
+                        model.eval()
                         # run the model without gradients
+                        valid_batch = model(valid_batch)
                         # compute and store named validation losses
-                        # and update metric numerators/denominators. 
-                        # Do not call backward() or step().
-                        valid_loss_values = {
-                            loss_name: torch.tensor(0.0)
-                            for loss_name in losses
-                        }
-
+                        valid_loss_values = _compute_losses(losses, valid_batch)
+                        # and update metric numerators/denominators.
                         _update_loss_totals(valid_losses, valid_loss_values)
+                        _update_metric_totals(valid_metrics, metrics, valid_batch)
+                        # Do not call backward() or step().
+
 
                 finalized_train_losses = _finalize_loss_totals(train_losses)
                 finalized_valid_losses = _finalize_loss_totals(valid_losses)
